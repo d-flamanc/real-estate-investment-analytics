@@ -16,3 +16,6 @@ env/
 Thumbs.db
 .idea/
 .vscode/
+
+# Live Zillow download cache
+data/cache/

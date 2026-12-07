@@ -5,7 +5,9 @@
 
 A data-driven investment analysis that uses Zillow housing data to recommend where an investor should deploy **$12 million** in U.S. residential real estate. The strategy is to buy, upgrade, and rent, while keeping the option to sell quickly.
 
-> Group final project for **SEIS 631**.
+The notebook pulls **the latest data directly from Zillow Research** every time it runs, and compares the results with a **frozen March 2025 baseline** (the original project snapshot). Anyone can rerun it at any time to see how this year's market compares with the original analysis.
+
+> Started as a group final project for **SEIS 631**, then refactored into a reusable, data-driven pipeline.
 
 ## Business Problem
 
@@ -22,22 +24,29 @@ The analysis answers six questions:
 | 5 | Expected profit from a sale after the mortgage (ROI)? | CAGR-based price and rent projections, amortized mortgage model |
 | 6 | Expected rental income after upgrades, mortgage, and taxes (ROI)? | Cash-flow model with upgrade and maintenance costs |
 
-## Key Findings
+A final section, **Current Data vs. Frozen 2025 Baseline**, reruns the same pipeline on both datasets and compares U.S. indicators, the market shortlist, and the final recommendation.
 
-- **Prices are rising nationally.** U.S. home values trend upward over the long run while new listings trend downward, which suggests tight supply. The West shows the steepest regional increase.
-- **High-value Western markets lead growth.** Among the West's highest-value (outlier) markets, Jackson, WY averaged about 72.6% positive YoY growth, followed by Colorado resort towns such as Edwards and Steamboat Springs.
-- **Top 10 outlier markets by home value:** San Jose, Jackson, Breckenridge, Vineyard Haven, Key West, San Francisco, Santa Cruz, Edwards, Urban Honolulu, and Heber. San Jose and San Francisco remain strong seller's markets (heat index > 70).
-- **Liquidity:** Average days on market bottomed out in 2021–2022 and climbed to 66.1 days in 2025. San Francisco and San Jose sell fastest among the top 10 markets.
-- **Buy-rent-sell ROI (10-year horizon):** Key West (112.6%), Jackson (108.7%), and Heber (97.0%) lead.
-- **Rent-only ROI (10-year horizon):** Only Jackson (21.2%) and Heber (0.2%) are positive, so selling is required to maximize returns.
+## Key Findings (Zillow data through October 2026)
 
-### Recommendation
+The saved notebook outputs reflect Zillow data through **October 2026**. Rerunning the notebook updates every number below.
 
-| Rank | Market |
-|------|--------|
-| 1 | **Jackson, WY** |
-| 2 | **Heber, UT** |
-| 3 | **Key West, FL** |
+- **Growth has cooled.** U.S. single-family home values are still trending up (about +$8,300 per year) but grew just 1.2% YoY, down from 3.0% in the baseline. New listings are now flat YoY and list prices fell 1.6% YoY.
+- **Fastest-growing high-value metro:** Steamboat Springs, CO (average YoY growth of 10.3% over 2016–2025). In the baseline, it was Jackson, WY (11.0% over 2015–2024).
+- **Shortlist:** 8 of the 10 baseline markets are still shortlisted. Hailey, ID and Steamboat Springs, CO joined, and Urban Honolulu, HI and Breckenridge, CO dropped out. Most shortlisted markets' home values are 2–7% lower than in the baseline.
+- **Buy-rent-sell ROI (10-year horizon):** Key West (94.7%), Hailey (82.3%), and Heber (81.3%) lead. Returns are 15–18 points lower than the baseline.
+- **Rent-only ROI (10-year horizon):** Only Key West (1.8%) is positive, so a sale is still required to maximize returns.
+
+### Recommendation: current vs. 2025 baseline
+
+Each pick gets one-third of the budget ($4M). Picks are ranked by 10-year buy-rent-sell ROI.
+
+| Rank | Current (Oct 2026 data) | 10-yr ROI | Baseline (Feb 2025 data) | 10-yr ROI |
+|------|-------------------------|-----------|--------------------------|-----------|
+| 1 | **Key West, FL** | 94.7% | Key West, FL | 112.6% |
+| 2 | **Hailey, ID** | 82.3% | Jackson, WY | 108.7% |
+| 3 | **Heber, UT** | 81.3% | Heber, UT | 97.0% |
+
+Key West and Heber remain picks. Jackson, WY falls to 7th because its prices dipped and Zillow currently publishes only 2026 single-family rent data for it, so the model falls back to the U.S. rent growth rate.
 
 ## Selected Visuals
 
@@ -48,17 +57,28 @@ The analysis answers six questions:
 
 ![Projected home values](images/q5_projected_home_values.png)
 
+![Baseline vs. current U.S. trends](images/baseline_vs_current_us_trends.png)
+
 ## Data
 
-All data comes from [Zillow Research](https://www.zillow.com/research/data/):
+All data comes from the public CSVs published by [Zillow Research](https://www.zillow.com/research/data/):
 
-- Zillow Home Value Index (ZHVI), single-family homes
+- Zillow Home Value Index (ZHVI), all homes and single-family
 - Market Heat Index
 - Median list price and new listings
-- Days on market
-- Zillow Observed Rent Index (ZORI)
+- Mean days to pending
+- Zillow Observed Rent Index (ZORI), single-family
 
-Some datasets were enriched with city, state, U.S. Census region, and division columns. Snapshots (through early 2025) are stored in [`data/`](data/README.md), so the analysis runs offline and is reproducible.
+The `DATA_SOURCE` setting in the notebook's setup cell controls where the data comes from:
+
+| `DATA_SOURCE` | Behavior |
+|---------------|----------|
+| `"live"` (default) | Downloads the latest CSVs from Zillow and caches them in `data/cache/` for 7 days. If a download fails, it falls back to the snapshot. |
+| `"snapshot"` | Uses the frozen March 2025 files in [`data/`](data/README.md). This exactly reproduces the original project results. |
+
+Set `COMPARE_TO_BASELINE = False` to skip the comparison section.
+
+City, state, U.S. Census region, and division columns are derived in code from Zillow's region names. Nothing in the analysis is hard-coded to a specific year, market, or data vintage. Analysis windows, shortlisted markets, projections, and recommendations are all derived from the data that is loaded.
 
 ## Tech Stack
 
@@ -73,22 +93,42 @@ pip install -r requirements.txt
 jupyter notebook Real_Estate_Investment_Analytics.ipynb
 ```
 
-Run the notebook from the repository root so it can find the `data/` folder.
+Run the notebook from the repository root so it can find the `data/` folder and the `real_estate_analytics` package.
+
+The pipeline can also be used outside the notebook:
+
+```python
+from real_estate_analytics import analysis, data
+
+config = analysis.Config(budget=12_000_000, down_payment=0.20, mortgage_rate=0.06, loan_years=30,
+                         maintenance_rate=0.015, upgrade_cost=20_000, projection_years=10,
+                         top_n_markets=10, recent_years=3)
+current = analysis.run(data.load_all("live"), config)
+baseline = analysis.run(data.load_all("snapshot"), config)
+print(analysis.compare_markets(baseline, current))
+```
 
 ## Assumptions & Limitations
 
 - Price and rent projections extrapolate historical compound annual growth rates (CAGR) and do not model market cycles or interest-rate changes.
-- Q5 assumes a 20% down payment and a 30-year mortgage at 6%. Q6 assumes interest-only financing at 6%, a 1.5% one-time maintenance/tax cost, and a $20,000 upgrade per property.
+- Q5 assumes a 20% down payment and a 30-year mortgage at 6%. Q6 assumes interest-only financing at 6%, a 1.5% one-time maintenance/tax cost, and a $20,000 upgrade per property. These are set in the notebook's setup cell.
 - Closing costs, insurance, vacancy, property management, and capital-gains taxes are not modeled.
-- Markets without rental history use the U.S. average rent growth rate. Vineyard Haven, MA was excluded from the ROI analysis because it had no rental data.
+- Markets with less than two years of rent history use the U.S. average rent growth rate. Markets without any rent data, such as Vineyard Haven, MA, are excluded from the ROI analysis.
+- Zillow has revised its Market Heat Index methodology since the baseline. Heat index values are not directly comparable across the two periods. For example, the U.S. value is 54 in the baseline and 17 now.
+- Zillow revises historical data over time, so live values for past months may differ slightly from the snapshot.
 - The analysis is descriptive. Statistical significance tests were not applied to the market rankings.
+- **Methodology fix:** The original Q1 computed YoY growth with `pct_change` across interleaved rows from different metros, which inflated the growth figures (for example, Jackson's reported "72.6%"). Q1 now computes YoY growth per metro from annual averages over a common window. Jackson, WY still ranks first in the baseline, at 11.0%.
 
 ## Repository Structure
 
 ```
-├── Real_Estate_Investment_Analytics.ipynb   # Full analysis with outputs
-├── data/                                    # Zillow dataset snapshots (see data/README.md)
-├── images/                                  # Key figures exported from the notebook
+├── Real_Estate_Investment_Analytics.ipynb   # Full analysis with outputs (live data + baseline comparison)
+├── real_estate_analytics/                   # Reusable package
+│   ├── data.py                              # Zillow download, caching, snapshot fallback, reshaping, geography
+│   ├── finance.py                           # CAGR, projections, mortgage, and ROI calculations
+│   └── analysis.py                          # End-to-end pipeline (Q3–Q6) and baseline comparison
+├── data/                                    # Frozen March 2025 baseline snapshot (see data/README.md)
+├── images/                                  # Key figures exported by the notebook
 ├── requirements.txt
 └── README.md
 ```
