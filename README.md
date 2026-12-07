@@ -9,7 +9,7 @@ The notebook pulls **the latest data directly from Zillow Research** every time 
 
 An **interactive web app** (`streamlit run app.py`) lets you change the budget, financing, costs, holding period, and target **regions or states**, then explore the results and download them. No code required.
 
-> Started as a group final project for **SEIS 631**, then refactored into a reusable, data-driven pipeline.
+> Built as an end-to-end analytics pipeline: live data ingestion, a reusable Python package, a command-line tool, and an interactive web app.
 
 ## Business Problem
 

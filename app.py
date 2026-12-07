@@ -13,6 +13,7 @@ import io
 import zipfile
 from dataclasses import asdict, fields
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -50,6 +51,62 @@ def config_code(cfg: dict) -> str:
 
 def money(value: float) -> str:
     return f"${value:,.0f}"
+
+
+MONEY_PREFIXES = ("BuyPrice", "SellPrice", "TotalRent", "MortgagePaid", "Mortgage_", "OneTimeMaint",
+                  "OneTimeUpgrade", "NetProfit", "Budget", "HomeValue", "Rent_", "Home value baseline",
+                  "Home value current")
+COUNT_PREFIXES = ("Homes", "ROI rank", "Heat index", "AvgDaysOnMarket", "Rank")
+
+
+def column_format(column: str) -> str | None:
+    if column.startswith(MONEY_PREFIXES):
+        return "${:,.0f}"
+    if column.startswith("Rent growth"):
+        return "{:.2%}"
+    if column.endswith("(pts)"):
+        return "{:+.1f} pts"
+    if "(%)" in column:
+        return "{:.1f}%"
+    if column.startswith(COUNT_PREFIXES):
+        return "{:,.0f}"
+    return None
+
+
+def styled(df: pd.DataFrame, all_money: bool = False):
+    """Format a result table for display: dollars as $USD, percentages with %, counts with separators."""
+    df = df.copy()
+    df.attrs = {}  # Arrow can't serialize the Timestamp metadata on some tables
+    numeric = df.select_dtypes("number").columns
+    formats = {c: "${:,.0f}" if all_money else column_format(str(c)) for c in numeric}
+    return df.style.format({c: f for c, f in formats.items() if f}, na_rep="–")
+
+
+def indicators_styled(df: pd.DataFrame):
+    """U.S. indicator comparison, formatted by row: dollars, counts, or YoY percentages."""
+    style = df.style.format("{:,.0f}", na_rep="–")
+    for label, measure in df.index:
+        row = pd.IndexSlice[[(label, measure)], :]
+        if measure.startswith("YoY"):
+            style = style.format("{:+.2f}%", subset=row, na_rep="–")
+        elif any(k in label for k in ("home value", "list price", "rent")):
+            style = style.format("${:,.0f}", subset=row, na_rep="–")
+    return style
+
+
+def bar_chart(series: pd.Series, title: str, fmt: str):
+    frame = series.rename(title).rename_axis("Market").reset_index()
+    return alt.Chart(frame).mark_bar().encode(
+        x=alt.X(f"{title}:Q", axis=alt.Axis(format=fmt)),
+        y=alt.Y("Market:N", sort="-x", title=None),
+        tooltip=["Market", alt.Tooltip(f"{title}:Q", format=fmt)])
+
+
+def line_chart(wide: pd.DataFrame, value_title: str, fmt: str = "$,.0f"):
+    frame = wide.rename_axis("Year").reset_index().melt("Year", var_name="Market", value_name=value_title)
+    return alt.Chart(frame).mark_line(point=True).encode(
+        x=alt.X("Year:O"), y=alt.Y(f"{value_title}:Q", axis=alt.Axis(format=fmt), scale=alt.Scale(zero=False)),
+        color="Market:N", tooltip=["Market", "Year", alt.Tooltip(f"{value_title}:Q", format=fmt)])
 
 
 # ---------------------------------------------------------------- sidebar
@@ -117,6 +174,7 @@ except ValueError as error:
 
 years = projection_years
 roi_col = f"ROI_{years}yr (%)"
+price_col = f"BuyPrice_{result.value_base_year}"
 rec = result.recommendation
 scope = ", ".join(list(regions) + list(states)) or "United States"
 
@@ -137,33 +195,36 @@ with tabs[0]:
         with st.container(border=True):
             a, b, c, d = st.columns([2, 1, 1, 1])
             a.markdown(f"### {row['Rank']}. {row['RegionName']}")
+            a.caption(f"Typical home: {money(row[price_col])} · Allocation: {money(row['Budget'])}")
             b.metric(f"{years}-yr buy-rent-sell ROI", f"{row[roi_col]:.1f}%")
             c.metric("Homes (with down payment)", f"{row['HomesWithDownPayment']:,}")
             d.metric("Avg. days to pending", "n/a" if pd.isna(row["AvgDaysOnMarket"]) else f"{row['AvgDaysOnMarket']:.0f}")
-    money_cols = {c: "${:,.0f}" for c in rec.columns if c.startswith("BuyPrice") or c == "Budget"}
-    st.dataframe(rec.style.format({**money_cols, roi_col: "{:.1f}%", "RentOnlyROI (%)": "{:.1f}%",
-                                   "AvgDaysOnMarket": "{:.0f}"}, na_rep="–"), hide_index=True, width="stretch")
+    st.dataframe(styled(rec), hide_index=True, width="stretch")
 
 with tabs[1]:
     left, right = st.columns(2)
     with left:
         st.subheader("Shortlisted high-value markets")
-        st.bar_chart(result.shortlist.set_index("RegionName")["HomeValue"], horizontal=True)
+        st.altair_chart(bar_chart(result.shortlist.set_index("RegionName")["HomeValue"], "Average home value",
+                                  "$,.0f"), width="stretch")
+        st.dataframe(styled(result.shortlist), hide_index=True, width="stretch")
     with right:
         st.subheader("Market heat index")
         heat = result.heat.copy()
-        heat.attrs = {}  # Arrow can't serialize the Timestamp metadata
+        heat.attrs = {}
         st.dataframe(heat.style.format("{:.0f}", na_rep="–").background_gradient(cmap="RdYlGn_r", axis=None),
                      width="stretch")
         st.caption("Higher = more seller-favorable market.")
 
 with tabs[2]:
     st.subheader("Projected single-family home values")
-    st.line_chart(result.value_projections.set_index("Year"))
+    st.altair_chart(line_chart(result.value_projections.set_index("Year"), "Home value"), width="stretch")
+    st.dataframe(styled(result.value_projections.set_index("Year"), all_money=True), width="stretch")
     st.subheader("Projected monthly rent")
     rents = result.rent_projections.set_index("RegionName").drop(columns="StateName").T
     rents.index = rents.index.str.replace("Rent_", "").astype(int)
-    st.line_chart(rents)
+    st.altair_chart(line_chart(rents, "Monthly rent"), width="stretch")
+    st.dataframe(styled(result.rent_projections), hide_index=True, width="stretch")
     st.caption(f"Projections extend each market's historical compound annual growth rate. "
                f"U.S. average rent growth used as fallback: {result.us_rent_growth:.2%}.")
 
@@ -175,17 +236,18 @@ with tabs[3]:
         st.subheader(title)
         col = [c for c in table.columns if c.startswith("ROI_")][0]
         left, right = st.columns([1, 2])
-        left.bar_chart(table.set_index("RegionName")[col], horizontal=True)
-        right.dataframe(table, hide_index=True, width="stretch")
+        left.altair_chart(bar_chart(table.set_index("RegionName")[col] / 100, "ROI", ".0%"),
+                          width="stretch")
+        right.dataframe(styled(table), hide_index=True, width="stretch")
 
 with tabs[4]:
     if baseline is None:
         st.info("Select the latest Zillow data and enable the baseline comparison to see year-over-year changes.")
     else:
         st.subheader(f"U.S. indicators: {baseline.as_of:%b %Y} vs. {result.as_of:%b %Y}")
-        st.dataframe(analysis.compare_indicators(baseline, result).style.format("{:,.2f}"), width="stretch")
+        st.dataframe(indicators_styled(analysis.compare_indicators(baseline, result)), width="stretch")
         st.subheader("Markets: baseline vs. current")
-        st.dataframe(analysis.compare_markets(baseline, result), width="stretch")
+        st.dataframe(styled(analysis.compare_markets(baseline, result)), width="stretch")
         st.caption("Zillow changed its market heat index methodology, so heat index values are not directly "
                    "comparable across periods.")
 
