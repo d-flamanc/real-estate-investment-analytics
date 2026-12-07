@@ -19,3 +19,6 @@ Thumbs.db
 
 # Live Zillow download cache
 data/cache/
+
+# Script results
+outputs/

@@ -95,7 +95,20 @@ jupyter notebook Real_Estate_Investment_Analytics.ipynb
 
 Run the notebook from the repository root so it can find the `data/` folder and the `real_estate_analytics` package.
 
-The pipeline can also be used outside the notebook:
+## Refreshing the Analysis from the Command Line
+
+`scripts/refresh_analysis.py` downloads the latest Zillow Research CSVs, runs the same pipeline as the notebook, and compares the results with the frozen 2025 baseline. No notebook is needed:
+
+```bash
+python scripts/refresh_analysis.py                    # latest data vs. frozen baseline
+python scripts/refresh_analysis.py --force-download   # ignore the 7-day download cache
+python scripts/refresh_analysis.py --source snapshot --no-compare   # reproduce the original results
+python scripts/refresh_analysis.py --budget 5000000 --mortgage-rate 0.065 --projection-years 5
+```
+
+It prints the recommendation and U.S. indicator comparison, and writes every result table as CSV plus a `summary.md` report to `outputs/` (change with `--output-dir`). Run `python scripts/refresh_analysis.py --help` for all options.
+
+The pipeline can also be used from Python:
 
 ```python
 from real_estate_analytics import analysis, data
@@ -127,6 +140,8 @@ print(analysis.compare_markets(baseline, current))
 │   ├── data.py                              # Zillow download, caching, snapshot fallback, reshaping, geography
 │   ├── finance.py                           # CAGR, projections, mortgage, and ROI calculations
 │   └── analysis.py                          # End-to-end pipeline (Q3–Q6) and baseline comparison
+├── scripts/
+│   └── refresh_analysis.py                  # CLI: download latest data, rerun analysis, compare with baseline
 ├── data/                                    # Frozen March 2025 baseline snapshot (see data/README.md)
 ├── images/                                  # Key figures exported by the notebook
 ├── requirements.txt
