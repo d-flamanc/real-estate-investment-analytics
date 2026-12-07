@@ -28,6 +28,19 @@ class Config:
     top_n_markets: int = 10
     recent_years: int = 6
     n_recommendations: int = 3
+    # Optional market filters; empty means all of the U.S.
+    regions: tuple[str, ...] = ()
+    states: tuple[str, ...] = ()
+
+
+def filter_markets(home_value_df: pd.DataFrame, regions=(), states=()) -> pd.DataFrame:
+    """Keep markets in the given Census regions/divisions and states (both optional; combined with AND)."""
+    out = home_value_df
+    if regions:
+        out = out[out["REGION"].isin(regions) | out["DIVISION"].isin(regions)]
+    if states:
+        out = out[out["State"].isin(states)]
+    return out
 
 
 def _country_row(df: pd.DataFrame) -> pd.Series:
@@ -49,12 +62,20 @@ def build_home_values(datasets: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def shortlist_markets(home_value_df: pd.DataFrame, heat_index_df: pd.DataFrame, n: int) -> pd.DataFrame:
-    """Top ``n`` IQR outlier markets by average home value among metros with a heat index (Q3)."""
+    """Top ``n`` IQR outlier markets by average home value among metros with a heat index (Q3).
+
+    If fewer than ``n`` markets are outliers (common when filtering to a small region),
+    the list is topped up with the next highest-value markets.
+    """
     merged = home_value_df.merge(heat_index_df[["RegionID"]], on="RegionID", how="inner")
     q1, q3 = merged["HomeValue"].quantile([0.25, 0.75])
     iqr = q3 - q1
     outliers = merged[(merged["HomeValue"] < q1 - 1.5 * iqr) | (merged["HomeValue"] > q3 + 1.5 * iqr)]
-    return outliers.groupby("RegionName")["HomeValue"].mean().nlargest(n).reset_index()
+    picks = outliers.groupby("RegionName")["HomeValue"].mean().nlargest(n)
+    if len(picks) < n:
+        rest = merged[~merged["RegionName"].isin(picks.index)].groupby("RegionName")["HomeValue"].mean()
+        picks = pd.concat([picks, rest.nlargest(n - len(picks))])
+    return picks.reset_index()
 
 
 def heat_table(heat_index_df: pd.DataFrame, markets: list[str], recent_years: int) -> pd.DataFrame:
@@ -195,8 +216,13 @@ def run(datasets: dict[str, pd.DataFrame], cfg: Config | None = None) -> SimpleN
     cfg = cfg or Config()
     r = SimpleNamespace(config=cfg, as_of=zd.latest_date(datasets["zhvi_single_family"]))
     r.home_values = build_home_values(datasets)
-    r.shortlist = shortlist_markets(r.home_values, datasets["heat_index"], cfg.top_n_markets)
+    r.market_pool = filter_markets(r.home_values, cfg.regions, cfg.states)
+    if r.market_pool.empty:
+        raise ValueError("No markets match the selected regions/states.")
+    r.shortlist = shortlist_markets(r.market_pool, datasets["heat_index"], cfg.top_n_markets)
     r.top_markets = r.shortlist["RegionName"].tolist()
+    if not r.top_markets:
+        raise ValueError("None of the selected markets has Zillow market heat index data.")
     r.heat = heat_table(datasets["heat_index"], r.top_markets, cfg.recent_years)
     r.dom_recent = days_on_market(datasets["days_on_market"], cfg.recent_years)
 
@@ -208,6 +234,8 @@ def run(datasets: dict[str, pd.DataFrame], cfg: Config | None = None) -> SimpleN
     r.value_projections = project_values(r.value_growth, r.value_base_year, cfg.projection_years)
     r.current_value = r.value_growth.set_index("RegionName")[f"AverageValue_{r.value_base_year}"]
     r.excluded = sorted(set(r.top_markets) - set(r.current_value.index))
+    if r.current_value.empty:
+        raise ValueError("None of the shortlisted markets has enough rent and home value history to analyze.")
 
     r.sale_roi_1yr = sale_roi_table(r, 1, cfg)
     r.sale_roi_long = sale_roi_table(r, cfg.projection_years, cfg)

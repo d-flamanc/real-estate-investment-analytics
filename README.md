@@ -7,6 +7,8 @@ A data-driven investment analysis that uses Zillow housing data to recommend whe
 
 The notebook pulls **the latest data directly from Zillow Research** every time it runs, and compares the results with a **frozen March 2025 baseline** (the original project snapshot). Anyone can rerun it at any time to see how this year's market compares with the original analysis.
 
+An **interactive web app** (`streamlit run app.py`) lets you change the budget, financing, costs, holding period, and target **regions or states**, then explore the results and download them. No code required.
+
 > Started as a group final project for **SEIS 631**, then refactored into a reusable, data-driven pipeline.
 
 ## Business Problem
@@ -82,7 +84,7 @@ City, state, U.S. Census region, and division columns are derived in code from Z
 
 ## Tech Stack
 
-Python · pandas · NumPy · Matplotlib · seaborn · SciPy · scikit-learn · Jupyter
+Python · pandas · NumPy · Matplotlib · seaborn · SciPy · scikit-learn · Jupyter · Streamlit
 
 ## Running the Notebook
 
@@ -95,6 +97,22 @@ jupyter notebook Real_Estate_Investment_Analytics.ipynb
 
 Run the notebook from the repository root so it can find the `data/` folder and the `real_estate_analytics` package.
 
+## Interactive Web App
+
+```bash
+streamlit run app.py
+```
+
+This opens a browser app at `http://localhost:8501`. From the sidebar you can:
+
+- Choose **latest Zillow data** or the **frozen 2025 baseline**, and optionally compare the two.
+- Restrict the analysis to **Census regions/divisions** (e.g., *West*, *South Atlantic*) and/or **states**.
+- Set the budget, down payment, mortgage rate and term, maintenance and upgrade costs, holding period, and the number of markets to shortlist and recommend.
+
+Results appear in tabs: recommendation, market shortlist and heat index, price/rent projections, ROI tables, and baseline comparison. An **Export** tab downloads every table as a ZIP of CSVs and shows the equivalent Python code for the current settings.
+
+When a region is too small to produce enough statistical outliers, the shortlist is filled with that region's next highest-value markets.
+
 ## Refreshing the Analysis from the Command Line
 
 `scripts/refresh_analysis.py` downloads the latest Zillow Research CSVs, runs the same pipeline as the notebook, and compares the results with the frozen 2025 baseline. No notebook is needed:
@@ -104,6 +122,7 @@ python scripts/refresh_analysis.py                    # latest data vs. frozen b
 python scripts/refresh_analysis.py --force-download   # ignore the 7-day download cache
 python scripts/refresh_analysis.py --source snapshot --no-compare   # reproduce the original results
 python scripts/refresh_analysis.py --budget 5000000 --mortgage-rate 0.065 --projection-years 5
+python scripts/refresh_analysis.py --regions West --states CA   # only California metros
 ```
 
 It prints the recommendation and U.S. indicator comparison, and writes every result table as CSV plus a `summary.md` report to `outputs/` (change with `--output-dir`). Run `python scripts/refresh_analysis.py --help` for all options.
@@ -115,7 +134,8 @@ from real_estate_analytics import analysis, data
 
 config = analysis.Config(budget=12_000_000, down_payment=0.20, mortgage_rate=0.06, loan_years=30,
                          maintenance_rate=0.015, upgrade_cost=20_000, projection_years=10,
-                         top_n_markets=10, recent_years=3)
+                         top_n_markets=10, recent_years=3,
+                         regions=("South Atlantic",), states=())   # optional market filters
 current = analysis.run(data.load_all("live"), config)
 baseline = analysis.run(data.load_all("snapshot"), config)
 print(analysis.compare_markets(baseline, current))
@@ -136,6 +156,7 @@ print(analysis.compare_markets(baseline, current))
 
 ```
 ├── Real_Estate_Investment_Analytics.ipynb   # Full analysis with outputs (live data + baseline comparison)
+├── app.py                                   # Streamlit web app: configurable settings and region filters
 ├── real_estate_analytics/                   # Reusable package
 │   ├── data.py                              # Zillow download, caching, snapshot fallback, reshaping, geography
 │   ├── finance.py                           # CAGR, projections, mortgage, and ROI calculations

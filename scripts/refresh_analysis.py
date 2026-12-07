@@ -35,6 +35,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--mortgage-rate", type=float, default=analysis.Config.mortgage_rate)
     parser.add_argument("--projection-years", type=int, default=analysis.Config.projection_years)
     parser.add_argument("--top-n", type=int, default=analysis.Config.top_n_markets, help="Markets to shortlist.")
+    parser.add_argument("--regions", nargs="+", default=[], metavar="NAME",
+                        help="Census regions or divisions to include, e.g. West 'South Atlantic'.")
+    parser.add_argument("--states", nargs="+", default=[], metavar="ST", help="State codes to include, e.g. FL TX.")
     return parser.parse_args(argv)
 
 
@@ -48,11 +51,16 @@ def markdown_table(df: pd.DataFrame) -> str:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     cfg = analysis.Config(budget=args.budget, mortgage_rate=args.mortgage_rate,
-                          projection_years=args.projection_years, top_n_markets=args.top_n)
+                          projection_years=args.projection_years, top_n_markets=args.top_n,
+                          regions=tuple(args.regions), states=tuple(s.upper() for s in args.states))
     cache_age = 0 if args.force_download else 7
 
     print(f"Loading {args.source} data...")
-    current = analysis.run(data.load_all(args.source, args.data_dir, max_cache_age_days=cache_age), cfg)
+    try:
+        current = analysis.run(data.load_all(args.source, args.data_dir, max_cache_age_days=cache_age), cfg)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     print(f"Data through {current.as_of:%B %Y}")
 
     out = args.output_dir
