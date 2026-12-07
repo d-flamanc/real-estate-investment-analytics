@@ -58,7 +58,7 @@ All data comes from [Zillow Research](https://www.zillow.com/research/data/):
 - Days on market
 - Zillow Observed Rent Index (ZORI)
 
-Some datasets were enriched with city, state, U.S. Census region, and division columns. The notebook reads them directly from shared Google Drive/Sheets links, so no local data files are required.
+Some datasets were enriched with city, state, U.S. Census region, and division columns. Snapshots (through early 2025) are stored in [`data/`](data/README.md), so the analysis runs offline and is reproducible.
 
 ## Tech Stack
 
@@ -73,7 +73,7 @@ pip install -r requirements.txt
 jupyter notebook Real_Estate_Investment_Analytics.ipynb
 ```
 
-An internet connection is required to download the datasets.
+Run the notebook from the repository root so it can find the `data/` folder.
 
 ## Assumptions & Limitations
 
@@ -87,6 +87,7 @@ An internet connection is required to download the datasets.
 
 ```
 ├── Real_Estate_Investment_Analytics.ipynb   # Full analysis with outputs
+├── data/                                    # Zillow dataset snapshots (see data/README.md)
 ├── images/                                  # Key figures exported from the notebook
 ├── requirements.txt
 └── README.md
