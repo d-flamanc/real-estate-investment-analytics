@@ -1,6 +1,5 @@
 # Real Estate Investment Analytics: $12M Portfolio Strategy
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/d-flamanc/Real-Estate-Investment-Analytics---12M-Portfolio-Strategy-/blob/main/Real_Estate_Investment_Analytics.ipynb)
 ![Python](https://img.shields.io/badge/Python-3-blue)
 ![pandas](https://img.shields.io/badge/pandas-data%20wrangling-150458)
 
@@ -63,13 +62,9 @@ Some datasets were enriched with city, state, U.S. Census region, and division c
 
 ## Tech Stack
 
-Python · pandas · NumPy · Matplotlib · seaborn · SciPy · scikit-learn · Jupyter/Google Colab
+Python · pandas · NumPy · Matplotlib · seaborn · SciPy · scikit-learn · Jupyter
 
 ## Running the Notebook
-
-**Google Colab (recommended):** click the *Open in Colab* badge above and run all cells.
-
-**Locally:**
 
 ```bash
 python -m venv .venv
