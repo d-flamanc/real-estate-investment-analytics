@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Figures written by notebook runs (curated copies live in images/)
+/*.png
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
